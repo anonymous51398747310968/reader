@@ -212,8 +212,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 #dialogBody{display:grid;gap:8px}
 #dialogBody input[type=text],#dialogBody select{width:100%;padding:10px;border-radius:7px;background:var(--paper2);color:var(--ink);font:inherit;border:1px solid var(--line)}
 #dialogBody label{font-size:14px}
-.checklist{max-height:43dvh;overflow:auto}
-.checklist label{display:flex;gap:10px;align-items:center;min-height:44px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#chooseBooks:disabled{opacity:.45;cursor:default}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .dialog-actions button,#dialogBody button{min-height:42px;padding:8px 12px;border-radius:8px;background:var(--paper2)}
 .dialog-actions .primary{color:var(--paper);background:var(--accent)}
@@ -222,8 +221,9 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
   border-top:1px solid var(--line);padding:5px 12px calc(5px + var(--sab));}
 .selection-actions{max-width:920px;margin:auto;display:flex;align-items:center;gap:8px}
 .selection-actions button{min-height:44px;padding:0 8px;font-weight:600;color:var(--accent)}
-#deleteSelection{margin-left:auto;color:#fff;background:#a9312b;border-radius:9px;min-height:40px;padding:0 14px}
-#deleteSelection:disabled{opacity:.4}
+#moveSelection{margin-left:auto}
+#deleteSelection{color:#fff;background:#a9312b;border-radius:9px;min-height:40px;padding:0 14px}
+.selection-actions button:disabled{opacity:.4}
 .selecting :is(#addBtn,.book-menu,.book-del,#chooseBooks,#editFolder){display:none}
 .book-open{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .book-open[aria-pressed] .spine{align-self:center;min-height:0;width:22px;height:22px;background:transparent;
@@ -232,6 +232,22 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .book-open[aria-pressed=true] .spine::after{content:"✓";font:700 15px/1 sans-serif}
 .book:has(.book-open[aria-pressed=true]){border-color:var(--accent)}
 #dialogBody .danger{color:#aa4434}
+#shelf.choosing-move :is(.shelf-tabs,#collection,#folderRack,#selectionBar,#addBtn){display:none}
+#movePanel{max-width:560px;margin:16px auto;padding:0 16px}
+#movePanel .collection-head{padding:0 0 12px;gap:12px}
+#moveChoices{background:var(--paper);border-radius:var(--radius);overflow:hidden}
+#moveChoices button,#newMoveFolder{width:100%;min-height:48px;padding:10px 16px;text-align:left;display:flex;
+  align-items:center;gap:12px;overflow-wrap:anywhere}
+#moveChoices button+button{border-top:1px solid var(--line)}
+#moveChoices button:disabled{color:var(--muted)}
+#moveChoices .folder-icon{flex:none}
+#newMoveFolder{color:var(--accent);font-weight:600}
+#moveForm{display:flex;gap:8px;flex-wrap:wrap}
+#moveForm input{flex:1;min-width:9em;padding:10px;background:var(--paper);color:var(--ink);font:inherit;border:1px solid var(--line);border-radius:8px}
+#moveForm button{min-height:44px;padding:0 12px;background:var(--accent);color:var(--paper);border-radius:8px}
+#moveError{color:var(--ink);margin-top:8px}
+.book-folder{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--accent);margin-top:4px}
+@media(max-width:400px){.selection-actions{gap:3px}.selection-actions button{padding:0 5px;font-size:14px}#deleteSelection{padding:0 8px}}
 #folderEmpty{padding:22px 16px;color:var(--muted);font-size:14px;text-align:center}
 </style>
 </head>
@@ -247,12 +263,25 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
     </nav>
   </div>
   <div id="memWarn" class="hidden">この環境では保存機能が使えないため、追加した本はページを閉じると消えます。Safariで開くと本と設定が保存されます。</div>
+  <section id="movePanel" class="hidden" aria-labelledby="moveHeading">
+    <div class="collection-head">
+      <button id="backFromMove" class="shelf-tool" aria-label="戻る">‹ 戻る</button>
+      <h2 id="moveHeading"></h2>
+    </div>
+    <div id="moveChoices"></div>
+    <button type="button" id="newMoveFolder" aria-expanded="false" aria-controls="moveForm">＋ 新しいフォルダ</button>
+    <form id="moveForm" class="hidden">
+      <input id="moveFolderName" type="text" aria-label="フォルダ名" placeholder="フォルダ名" maxlength="80" required>
+      <button>作成して移動</button>
+    </form>
+    <p id="moveError" role="alert"></p>
+  </section>
   <div id="folderRack" aria-label="フォルダ"></div>
   <section id="collection">
     <div class="collection-head">
-      <button id="leaveFolder" class="shelf-tool hidden" aria-label="フォルダを閉じる">‹</button>
+      <button id="leaveFolder" class="shelf-tool hidden" aria-label="本棚に戻る">‹ 本棚</button>
       <h2 id="collectionName">すべての本</h2>
-      <button id="chooseBooks" class="shelf-tool hidden">本をまとめる</button>
+      <button id="chooseBooks" class="shelf-tool hidden">本を選んで追加</button>
       <button id="editFolder" class="shelf-tool hidden" aria-label="フォルダの編集">•••</button>
     </div>
     <div id="folderEmpty" class="hidden">このフォルダにはまだ本がありません。</div>
@@ -268,6 +297,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
     <div class="selection-actions">
       <button id="cancelSelection">キャンセル</button>
       <button id="selectAllBooks">すべて選択</button>
+      <button id="moveSelection">移動</button>
       <button id="deleteSelection">0冊を削除</button>
     </div>
   </div>
@@ -514,7 +544,6 @@ let showFolders = true, activeFolder = null, importFolder = null;
 const $ = id => document.getElementById(id);
 const newId = () => crypto.randomUUID ? crypto.randomUUID() : Date.now()+"-"+Math.random().toString(36).slice(2);
 const folderById = id => folders.find(folder => folder.id === id);
-const ownerOf = bookId => folders.find(folder => folder.bookIds.includes(bookId));
 function element(tag, text, className){
   const node = document.createElement(tag);
   if(text != null) node.textContent = text;
@@ -531,6 +560,8 @@ function button(label, action, className){
 // Folder membership lives outside book records so saving progress cannot undo a move.
 async function changeShelf(edit, bookChange = {}){
   if(!db){
+    if(bookChange.requireIds && ![...bookChange.requireIds].every(id => memBooks.some(book => book.id === id)))
+      throw new Error("選択した本が本棚から削除されました。");
     const next = folders.map(folder => ({...folder, bookIds:[...folder.bookIds]}));
     edit(next);
     folders = next;
@@ -538,10 +569,19 @@ async function changeShelf(edit, bookChange = {}){
     if(bookChange.removeIds) memBooks = memBooks.filter(book => !bookChange.removeIds.has(book.id));
   }else{
     await new Promise((resolve, reject) => {
-      const tx = db.transaction(bookChange.put || bookChange.removeIds ? ["folders","books"] : ["folders"], "readwrite");
+      const tx = db.transaction(bookChange.put || bookChange.removeIds || bookChange.requireIds ? ["folders","books"] : ["folders"], "readwrite");
       const folderStore = tx.objectStore("folders");
       const request = folderStore.getAll();
       let problem;
+      if(bookChange.requireIds){
+        const bookStore = tx.objectStore("books");
+        for(const id of bookChange.requireIds){
+          const exists = bookStore.count(id);
+          exists.onsuccess = () => {
+            if(!exists.result){ problem = new Error("選択した本が本棚から削除されました。"); tx.abort(); }
+          };
+        }
+      }
       request.onsuccess = () => {
         try{
           const rows = request.result;
@@ -582,18 +622,27 @@ async function refreshShelf(){
   if(activeFolder && !folderById(activeFolder)){ activeFolder = null; selectedBooks = null; }
   renderShelf();
 }
-let selectedBooks = null;
+let selectedBooks = null, collectingBooks = false;
 function renderShelf(){
   const folder = folderById(activeFolder);
+  if(!selectedBooks || !folder) collectingBooks = false;
   const ids = new Set(books.map(book => book.id));
   $("bookCount").textContent = "("+books.length+")";
   $("folderTab").setAttribute("aria-pressed",showFolders);
   $("allTab").setAttribute("aria-pressed",!showFolders);
-  $("folderRack").classList.toggle("hidden",!showFolders);
+  $("folderRack").classList.toggle("hidden",!showFolders || !!folder);
   const rack = $("folderRack");
   rack.replaceChildren();
+  const folderNames = new Map();
   for(const item of folders){
-    const card = button("",() => { selectedBooks = null; activeFolder = item.id; renderShelf(); },"folder-card");
+    for(const id of item.bookIds) folderNames.set(id,item.name);
+    const card = button("",() => {
+      selectedBooks = null;
+      activeFolder = item.id;
+      renderShelf();
+      window.scrollTo(0,0);
+      $("leaveFolder").focus({preventScroll:true});
+    },"folder-card");
     const icon = element("span",null,"folder-icon");
     icon.setAttribute("aria-hidden","true");
     card.append(icon,element("strong",item.name),element("small",item.bookIds.filter(id => ids.has(id)).length+"冊"));
@@ -605,13 +654,19 @@ function renderShelf(){
   rack.append(create);
   for(const id of ["leaveFolder","chooseBooks","editFolder"]) $(id).classList.toggle("hidden",!folder);
   const members = folder && new Set(folder.bookIds);
-  const visible = books.filter(book => !members || members.has(book.id)).sort((a,b) => (b.opened||0)-(a.opened||0));
+  $("chooseBooks").disabled = !!members && books.every(book => members.has(book.id));
+  const visible = books.filter(book => {
+    if(!members) return true;
+    return collectingBooks ? !members.has(book.id) : members.has(book.id);
+  }).sort((a,b) => (b.opened||0)-(a.opened||0));
   if(selectedBooks){
     const available = new Set(visible.map(book => book.id));
     for(const id of selectedBooks) if(!available.has(id)) selectedBooks.delete(id);
-    if(!visible.length) selectedBooks = null;
+    if(!visible.length && !collectingBooks) selectedBooks = null;
   }
   $("collectionName").textContent = folder ? folder.name+"（"+visible.length+"冊）" : "すべての本";
+  if(collectingBooks) $("collectionName").textContent = "「"+folder.name+"」に入れる本を選択";
+  $("folderEmpty").textContent = collectingBooks ? "追加できる本はありません。" : "このフォルダにはまだ本がありません。";
   $("empty").classList.toggle("hidden",!!folder || books.length > 0);
   $("folderEmpty").classList.toggle("hidden",!folder || visible.length > 0);
   const list = $("bookList");
@@ -640,6 +695,7 @@ function renderShelf(){
     track.append(fill);
     meta.append(element("span",pct+"%"),track,element("span",Math.round(book.text.length/1000)+"千字"));
     info.append(element("div",book.title,"book-title"),meta);
+    if((!folder || collectingBooks) && folderNames.has(book.id)) info.append(element("span",folderNames.get(book.id),"book-folder"));
     const spine = element("div",null,"spine");
     spine.setAttribute("aria-hidden","true");
     open.append(spine,info);
@@ -660,6 +716,10 @@ function renderShelf(){
     list.append(row);
   }
   syncSelection();
+  if(!$("movePanel").classList.contains("hidden")){
+    if(selectedBooks?.size) renderMoveChoices();
+    else closeMovePanel();
+  }
 }
 
 document.addEventListener("pointerdown", event => {
@@ -689,17 +749,21 @@ $("dialogForm").onsubmit = async event => {
   }catch(err){ alert(err.message || "変更を保存できませんでした。"); }
   finally{ $("saveDialog").disabled = false; await refreshShelf(); }
 };
+function checkedFolderName(rows, value, id){
+  const name = value.trim();
+  if(!name) throw new Error("フォルダ名を入力してください。");
+  if(rows.some(row => row.id !== id && row.name === name)) throw new Error("同じ名前のフォルダがあります。");
+  return name;
+}
 function nameFolder(folder){
   const input = element("input");
   input.type = "text"; input.required = true; input.maxLength = 80;
   input.placeholder = "フォルダ名"; input.value = folder?.name || "";
   input.setAttribute("aria-label","フォルダ名");
   dialog(folder ? "フォルダ名を変更" : "フォルダを作成",[input],folder ? "保存" : "作成",async () => {
-    const name = input.value.trim();
-    if(!name) throw new Error("フォルダ名を入力してください。");
     const id = folder?.id || newId();
     await changeShelf(rows => {
-      if(rows.some(row => row.id !== id && row.name === name)) throw new Error("同じ名前のフォルダがあります。");
+      const name = checkedFolderName(rows,input.value,id);
       if(folder){
         const item = rows.find(row => row.id === id);
         if(!item) throw new Error("フォルダが見つかりません。");
@@ -722,27 +786,11 @@ $("editFolder").onclick = () => {
   },"danger");
   dialog(folder.name,[rename,remove]);
 };
-function bookChecklist(candidates){
-  const list = element("div",null,"checklist");
-  for(const book of candidates){
-    const label = element("label");
-    const input = element("input");
-    input.type = "checkbox"; input.value = book.id;
-    const owner = ownerOf(book.id);
-    label.append(input,element("span",book.title+(owner ? "（"+owner.name+"）" : "")));
-    list.append(label);
-  }
-  return list;
-}
 $("chooseBooks").onclick = () => {
-  const folder = folderById(activeFolder);
-  const available = books.filter(book => !folder.bookIds.includes(book.id));
-  const list = bookChecklist(available);
-  if(!available.length) list.append(element("p","追加できる本はありません。"));
-  dialog("「"+folder.name+"」に本をまとめる",[list],"選んだ本を移動",available.length ? () => {
-    const ids = Array.from(list.querySelectorAll(":checked"), input => input.value);
-    return changeShelf(rows => moveBooks(rows,ids,folder.id));
-  } : null);
+  collectingBooks = true;
+  selectedBooks = new Set();
+  renderShelf();
+  $("bookList").querySelector(".book-open")?.focus({preventScroll:true});
 };
 function deleteBooks(ids){
   const removeIds = new Set(ids);
@@ -758,20 +806,109 @@ function syncSelection(){
     else btn.removeAttribute("aria-pressed");
   }
   if(!selecting) return;
-  $("selectAllBooks").textContent = selectedBooks.size === buttons.length ? "全解除" : "すべて選択";
+  $("deleteSelection").classList.toggle("hidden",collectingBooks);
+  $("moveSelection").textContent = collectingBooks ? selectedBooks.size+"冊を移動" : "移動";
+  $("selectAllBooks").textContent = buttons.length && selectedBooks.size === buttons.length ? "全解除" : "すべて選択";
   $("deleteSelection").textContent = selectedBooks.size+"冊を削除";
-  $("deleteSelection").disabled = selectedBooks.size === 0;
+  $("deleteSelection").disabled = $("moveSelection").disabled = selectedBooks.size === 0;
 }
 function startSelection(id){
   selectedBooks = new Set([id]);
   syncSelection();
 }
-$("cancelSelection").onclick = () => { selectedBooks = null; syncSelection(); };
+$("cancelSelection").onclick = () => {
+  selectedBooks = null;
+  if(collectingBooks) renderShelf();
+  else syncSelection();
+};
 $("selectAllBooks").onclick = () => {
   const buttons = $("bookList").querySelectorAll(".book-open");
   if(selectedBooks.size === buttons.length) selectedBooks.clear();
   else for(const btn of buttons) selectedBooks.add(btn.dataset.id);
   syncSelection();
+};
+let shelfScrollBeforeMove = 0;
+function renderMoveChoices(){
+  const list = $("moveChoices");
+  list.replaceChildren();
+  $("moveHeading").textContent = selectedBooks.size+"冊の移動先";
+  let assigned = 0;
+  for(const folder of [...folders,null]){
+    const id = folder?.id || null;
+    const choice = button("",() => finishMove(id));
+    const icon = element("span",null,"folder-icon");
+    icon.setAttribute("aria-hidden","true");
+    choice.append(icon,element("span",folder?.name || "未分類"));
+    if(folder){
+      const count = folder.bookIds.filter(bookId => selectedBooks.has(bookId)).length;
+      assigned += count;
+      choice.disabled = count === selectedBooks.size;
+    }else choice.disabled = assigned === 0;
+    list.append(choice);
+  }
+}
+function openMovePanel(){
+  if(!selectedBooks?.size) return;
+  shelfScrollBeforeMove = window.scrollY;
+  $("moveError").textContent = "";
+  $("moveForm").reset();
+  $("moveForm").classList.add("hidden");
+  $("newMoveFolder").setAttribute("aria-expanded","false");
+  renderMoveChoices();
+  $("shelf").classList.add("choosing-move");
+  $("movePanel").classList.remove("hidden");
+  window.scrollTo(0,0);
+  $("backFromMove").focus({preventScroll:true});
+}
+function closeMovePanel(){
+  $("shelf").classList.remove("choosing-move");
+  $("movePanel").classList.add("hidden");
+}
+function cancelMove(){
+  closeMovePanel();
+  window.scrollTo(0,shelfScrollBeforeMove);
+  $("moveSelection").focus({preventScroll:true});
+}
+async function finishMove(destination, newName){
+  if(!selectedBooks?.size || $("shelf").inert) return;
+  const ids = new Set(selectedBooks);
+  $("shelf").inert = true;
+  try{
+    await changeShelf(rows => {
+      if(newName !== undefined){
+        const name = checkedFolderName(rows,newName,destination);
+        rows.push({id:destination,name,created:Date.now(),bookIds:[]});
+      }
+      moveBooks(rows,ids,destination);
+    },{requireIds:ids});
+    selectedBooks = null;
+    activeFolder = destination;
+    showFolders = !!destination;
+    closeMovePanel();
+    await refreshShelf();
+    window.scrollTo(0,0);
+  }catch(err){
+    const message = err.message || "本を移動できませんでした。";
+    if(collectingBooks) alert(message);
+    else $("moveError").textContent = message;
+    await refreshShelf();
+  }finally{ $("shelf").inert = false; }
+  if(!selectedBooks) (destination ? $("leaveFolder") : $("allTab")).focus({preventScroll:true});
+}
+$("moveSelection").onclick = () => {
+  if(collectingBooks) finishMove(activeFolder);
+  else openMovePanel();
+};
+$("backFromMove").onclick = cancelMove;
+$("movePanel").onkeydown = event => { if(event.key === "Escape") cancelMove(); };
+$("newMoveFolder").onclick = () => {
+  $("moveForm").classList.remove("hidden");
+  $("newMoveFolder").setAttribute("aria-expanded","true");
+  $("moveFolderName").focus();
+};
+$("moveForm").onsubmit = event => {
+  event.preventDefault();
+  finishMove(newId(),$("moveFolderName").value);
 };
 $("deleteSelection").onclick = async () => {
   if(!selectedBooks?.size || $("shelf").inert) return;
@@ -816,19 +953,17 @@ function confirmBookDeletion(book){
     () => deleteBooks([book.id]));
 }
 function bookMenu(book){
-  const select = element("select");
-  select.id = "moveDestination";
-  select.add(new Option("未分類",""));
-  for(const folder of folders) select.add(new Option(folder.name,folder.id));
-  select.value = ownerOf(book.id)?.id || "";
-  const label = element("label","移動先のフォルダ");
-  label.htmlFor = select.id;
+  const move = button("フォルダに移動",() => {
+    $("shelfDialog").close();
+    startSelection(book.id);
+    openMovePanel();
+  });
   const remove = button("本を削除",() => confirmBookDeletion(book),"danger");
   const choose = button("複数選択",() => {
     $("shelfDialog").close();
     startSelection(book.id);
   });
-  dialog(book.title,[label,select,choose,remove],"保存",() => changeShelf(rows => moveBooks(rows,[book.id],select.value)));
+  dialog(book.title,[move,choose,remove]);
 }
 function switchView(useFolders){
   selectedBooks = null;
