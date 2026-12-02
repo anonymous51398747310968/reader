@@ -197,3 +197,53 @@ class ReaderTest(unittest.TestCase):
                 expect(entry).to_have_attribute("aria-current", "location")
                 self.assertEqual(reader.evaluate("r => [r.scrollLeft, r.scrollTop]"), position)
                 page.locator("#closeContents").tap()
+
+    def test_bulk_delete_respects_selection_and_folder(self):
+        page = self.page
+        page.locator(".folder-new").tap()
+        page.get_by_role("textbox", name="フォルダ名").fill("小説")
+        page.locator("#saveDialog").tap()
+        expect(page.locator("#collectionName")).to_contain_text("小説")
+        with page.expect_file_chooser() as chooser:
+            page.locator("#addBtn").tap()
+        chooser.value.set_files([
+            {"name": f"短編{i}.md", "mimeType": "text/markdown", "buffer": b"text"}
+            for i in range(3)
+        ])
+        expect(page.locator(".book")).to_have_count(3)
+        select = page.get_by_role("button", name="複数選択")
+        select.tap()
+        dialog = page.get_by_role("dialog")
+        expect(dialog.get_by_role("checkbox", name="長編", exact=True)).to_have_count(0)
+        expect(page.locator("#saveDialog")).to_be_disabled()
+        dialog.get_by_label("すべて選択").check()
+        expect(page.locator("#saveDialog")).to_have_text("3冊を削除")
+        page.locator("#cancelDialog").tap()
+        expect(page.locator(".book")).to_have_count(3)
+        select.tap()
+        dialog.get_by_label("短編0", exact=True).check()
+        dialog.get_by_label("短編2", exact=True).check()
+        dialog.get_by_role("button", name="2冊を削除").tap()
+        expect(page.locator(".book-title")).to_have_text(["短編1"])
+        expect(page.locator(".folder-card small")).to_have_text("1冊")
+        page.locator("#allTab").tap()
+        expect(page.locator(".book-title")).to_have_count(2)
+        page.reload()
+        expect(page.locator(".book-title")).to_have_text(["短編1", "長編"])
+
+    def test_bulk_delete_all_in_memory(self):
+        page = self.page
+        page.add_init_script("Object.defineProperty(window, 'indexedDB', { value: undefined })")
+        page.reload()
+        expect(page.locator("#memWarn")).to_be_visible()
+        with page.expect_file_chooser() as chooser:
+            page.locator("#addBtn").tap()
+        chooser.value.set_files([
+            {"name": name, "mimeType": "text/plain", "buffer": b"text"}
+            for name in ("一.txt", "二.txt")
+        ])
+        page.get_by_role("button", name="複数選択").tap()
+        page.get_by_label("すべて選択").check()
+        page.get_by_role("button", name="2冊を削除").tap()
+        expect(page.locator("#empty")).to_be_visible()
+        expect(page.locator("#bookCount")).to_have_text("(0)")

@@ -216,6 +216,8 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .dialog-actions button,#dialogBody button{min-height:42px;padding:8px 12px;border-radius:8px;background:var(--paper2)}
 .dialog-actions .primary{color:var(--paper);background:var(--accent)}
+.dialog-actions button:disabled{opacity:.5;cursor:default}
+.select-all-books{display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid var(--line)}
 #dialogBody .danger{color:#aa4434}
 #folderEmpty{padding:22px 16px;color:var(--muted);font-size:14px;text-align:center}
 </style>
@@ -237,6 +239,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
     <div class="collection-head">
       <button id="leaveFolder" class="shelf-tool hidden" aria-label="フォルダを閉じる">‹</button>
       <h2 id="collectionName">すべての本</h2>
+      <button id="selectBooks" class="shelf-tool hidden" aria-haspopup="dialog">複数選択</button>
       <button id="chooseBooks" class="shelf-tool hidden">本をまとめる</button>
       <button id="editFolder" class="shelf-tool hidden" aria-label="フォルダの編集">•••</button>
     </div>
@@ -506,10 +509,10 @@ async function changeShelf(edit, bookChange = {}){
     edit(next);
     folders = next;
     if(bookChange.put) memBooks.push(bookChange.put);
-    if(bookChange.remove) memBooks = memBooks.filter(book => book.id !== bookChange.remove);
+    if(bookChange.removeIds) memBooks = memBooks.filter(book => !bookChange.removeIds.has(book.id));
   }else{
     await new Promise((resolve, reject) => {
-      const tx = db.transaction(bookChange.put || bookChange.remove ? ["folders","books"] : ["folders"], "readwrite");
+      const tx = db.transaction(bookChange.put || bookChange.removeIds ? ["folders","books"] : ["folders"], "readwrite");
       const folderStore = tx.objectStore("folders");
       const request = folderStore.getAll();
       let problem;
@@ -524,7 +527,10 @@ async function changeShelf(edit, bookChange = {}){
           }
           for(const id of before.keys()) folderStore.delete(id);
           if(bookChange.put) tx.objectStore("books").put(bookChange.put);
-          if(bookChange.remove) tx.objectStore("books").delete(bookChange.remove);
+          if(bookChange.removeIds){
+            const bookStore = tx.objectStore("books");
+            for(const id of bookChange.removeIds) bookStore.delete(id);
+          }
         }catch(err){ problem = err; tx.abort(); }
       };
       tx.oncomplete = resolve;
@@ -573,6 +579,8 @@ function renderShelf(){
   for(const id of ["leaveFolder","chooseBooks","editFolder"]) $(id).classList.toggle("hidden",!folder);
   const members = folder && new Set(folder.bookIds);
   const visible = books.filter(book => !members || members.has(book.id)).sort((a,b) => (b.opened||0)-(a.opened||0));
+  $("selectBooks").classList.toggle("hidden",visible.length === 0);
+  $("selectBooks").onclick = () => selectBooksToDelete(visible,!folder);
   $("collectionName").textContent = folder ? folder.name+"（"+visible.length+"冊）" : "すべての本";
   $("empty").classList.toggle("hidden",!!folder || books.length > 0);
   $("folderEmpty").classList.toggle("hidden",!folder || visible.length > 0);
@@ -624,6 +632,7 @@ function dialog(title, content, saveLabel, action){
   $("dialogTitle").textContent = title;
   $("dialogBody").replaceChildren(...content);
   $("saveDialog").classList.toggle("hidden",!action);
+  $("saveDialog").disabled = false;
   $("saveDialog").textContent = saveLabel || "保存";
   submitDialog = action;
   if(!$("shelfDialog").open) $("shelfDialog").showModal();
@@ -671,27 +680,60 @@ $("editFolder").onclick = () => {
   },"danger");
   dialog(folder.name,[rename,remove]);
 };
-$("chooseBooks").onclick = () => {
-  const folder = folderById(activeFolder);
-  const available = books.filter(book => !folder.bookIds.includes(book.id));
+function bookChecklist(candidates, showFolder){
   const list = element("div",null,"checklist");
-  for(const book of available){
+  for(const book of candidates){
     const label = element("label");
     const input = element("input");
     input.type = "checkbox"; input.value = book.id;
-    const owner = ownerOf(book.id);
+    const owner = showFolder && ownerOf(book.id);
     label.append(input,element("span",book.title+(owner ? "（"+owner.name+"）" : "")));
     list.append(label);
   }
+  return list;
+}
+$("chooseBooks").onclick = () => {
+  const folder = folderById(activeFolder);
+  const available = books.filter(book => !folder.bookIds.includes(book.id));
+  const list = bookChecklist(available,true);
   if(!available.length) list.append(element("p","追加できる本はありません。"));
   dialog("「"+folder.name+"」に本をまとめる",[list],"選んだ本を移動",available.length ? () => {
     const ids = Array.from(list.querySelectorAll(":checked"), input => input.value);
     return changeShelf(rows => moveBooks(rows,ids,folder.id));
   } : null);
 };
+function deleteBooks(ids){
+  const removeIds = new Set(ids);
+  return changeShelf(rows => moveBooks(rows,removeIds,null),{removeIds});
+}
+function selectBooksToDelete(candidates, showFolder){
+  const list = bookChecklist(candidates,showFolder);
+  const inputs = Array.from(list.querySelectorAll("input"));
+  const all = element("input");
+  all.type = "checkbox";
+  const label = element("label",null,"select-all-books");
+  label.append(all,element("span","すべて選択"));
+  const message = element("p","選んだ本の本文と読書位置を、この端末の本棚から削除します。");
+  dialog("削除する本を選択",[message,label,list],"削除",() =>
+    deleteBooks(inputs.filter(input => input.checked).map(input => input.value))
+  );
+  function updateCount(){
+    const count = inputs.filter(input => input.checked).length;
+    all.checked = count === inputs.length;
+    all.indeterminate = count > 0 && count < inputs.length;
+    $("saveDialog").textContent = count+"冊を削除";
+    $("saveDialog").disabled = count === 0;
+  }
+  all.onchange = () => {
+    for(const input of inputs) input.checked = all.checked;
+    updateCount();
+  };
+  list.onchange = updateCount;
+  updateCount();
+}
 function confirmBookDeletion(book){
   dialog("「"+book.title+"」を削除",[element("p","本文と読書位置がこの端末の本棚から削除されます。")],"削除",
-    () => changeShelf(rows => moveBooks(rows,[book.id],null),{remove:book.id}));
+    () => deleteBooks([book.id]));
 }
 function bookMenu(book){
   const select = element("select");
