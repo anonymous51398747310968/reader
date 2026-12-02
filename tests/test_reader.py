@@ -360,3 +360,31 @@ class ReaderTest(unittest.TestCase):
         page.locator("#folderTab").tap()
         page.locator(".folder-card").filter(has_text="作品集").tap()
         expect(page.locator("#folderEmpty")).to_be_visible()
+
+    def test_shelf_stays_visible_and_switches_folders_in_place(self):
+        page = self.page
+        rack = page.locator("#folderRack")
+        for title in ("読みかけ", "読了"):
+            page.locator(".folder-new").tap()
+            page.get_by_role("textbox", name="フォルダ名").fill(title)
+            page.locator("#saveDialog").tap()
+            expect(page.locator("#collectionName")).to_contain_text(title)
+            expect(rack).to_be_visible()
+        with page.expect_file_chooser() as chooser:
+            page.locator("#addBtn").tap()
+        chooser.value.set_files({"name": "掌編.txt", "mimeType": "text/plain", "buffer": b"text"})
+        expect(page.locator(".book-title")).to_have_text("掌編")
+        first = rack.get_by_role("button", name="読みかけ 0冊")
+        second = rack.get_by_role("button", name="読了 1冊")
+        first.tap()
+        expect(first).to_have_attribute("aria-pressed", "true")
+        expect(second).to_have_attribute("aria-pressed", "false")
+        expect(page.locator("#folderEmpty")).to_be_visible()
+        second.tap()
+        expect(second).to_be_focused()
+        expect(page.locator(".book-title")).to_have_text("掌編")
+        expect(rack).to_be_in_viewport()
+        second.tap()
+        expect(page.locator("#collectionName")).to_have_text("すべての本")
+        expect(page.locator(".book-title")).to_have_count(2)
+        expect(rack).to_be_visible()

@@ -28,13 +28,12 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 /* ===== 本棚 ===== */
 #shelf{min-height:100%;background:var(--paper2);padding-bottom:calc(90px + var(--sab))}
 .shelf-head{
-  padding:calc(18px + var(--sat)) 20px 14px;
+  padding-top:var(--sat);
   background:var(--paper);border-bottom:1px solid var(--line);
   position:sticky;top:0;z-index:5;
 }
 .shelf-head h1{font-size:22px;font-weight:700;letter-spacing:.12em;
   font-family:"Hiragino Mincho ProN","Noto Serif JP",serif}
-.shelf-head p{font-size:12px;color:var(--muted);margin-top:3px}
 #bookList{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
 .book{
   background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);
@@ -46,9 +45,9 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
   min-height:52px;
 }
 .book-info{flex:1;min-width:0}
-.book-title{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+.book-title{font-weight:600;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   font-family:"Hiragino Mincho ProN","Noto Serif JP",serif}
-.book-meta{font-size:12px;color:var(--muted);margin-top:5px;display:flex;gap:10px;align-items:center}
+.book-meta{font-size:12px;color:color-mix(in srgb,var(--ink) 73%,var(--paper));margin-top:5px;display:flex;gap:10px;align-items:center}
 .prog-track{flex:1;height:3px;background:var(--line);border-radius:2px;max-width:110px}
 .prog-fill{height:100%;background:var(--accent);border-radius:2px}
 #empty{padding:60px 30px;text-align:center;color:var(--muted);font-size:14px;line-height:2}
@@ -176,24 +175,42 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
   font-size:13px;font-weight:600;font-family:"Hiragino Mincho ProN",serif;letter-spacing:.1em;
 }
 .theme-chip.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.shelf-head{padding-bottom:0}
-.shelf-tabs{display:flex;gap:6px;margin-top:14px;padding-bottom:10px}
-.shelf-tabs button,.shelf-tool{min-height:40px;padding:8px 14px;border-radius:9px;font-size:14px}
-.shelf-tabs [aria-pressed="true"]{background:var(--accent);color:var(--paper)}
+.shelf-top,.shelf-folders{max-width:920px;margin:auto;padding:0 16px;display:flex;align-items:center}
+.shelf-top{justify-content:space-between;gap:12px;min-height:62px}
+.shelf-tabs{display:flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:var(--paper2)}
+.shelf-tabs button,.shelf-tool{min-height:40px;padding:8px 14px;border-radius:8px;font-size:14px}
 .shelf-tabs button{display:flex;align-items:center;gap:7px}
+.shelf-tabs [aria-pressed="true"]{background:var(--paper);color:var(--accent);font-weight:700;box-shadow:0 1px 3px #0002}
 .folder-icon{display:inline-block;position:relative;width:19px;height:14px;border:1.7px solid currentColor;border-radius:3px;vertical-align:middle}
 .folder-icon:before{content:"";position:absolute;width:7px;height:3px;left:-1.7px;top:-5px;border:1.7px solid currentColor;border-bottom:0;border-radius:3px 4px 0 0}
-#folderRack{--row:115px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(21%,132px),1fr));grid-auto-rows:var(--row);gap:0 8px;padding:0 12px;border:6px solid #ae8053;border-top:8px solid #c49a6c;border-bottom:0;
- background:repeating-linear-gradient(0deg,#97704b 0px,#c39a70 5px,#e0b88a 9px,#88603d 10px,transparent 17px,transparent var(--row)),repeating-linear-gradient(93deg,#a88159 0px,#af865d 3px,#a78059 7px,#a88159 30px);
- box-shadow:inset 0 4px 10px #50331c77}
-.folder-card{position:relative;align-self:end;min-width:0;height:77px;margin-bottom:10px;background:linear-gradient(145deg,#f7e5c4,#e6cca3);color:#503923;border:1px solid #fbeed7;border-radius:5px 7px 6px 6px;box-shadow:1px 3px 5px #52391e77;display:grid;align-content:center;justify-items:center;gap:5px;padding:5px}
-.folder-card:before{content:"";position:absolute;bottom:100%;left:1px;width:42%;height:7px;background:#e9cba0;border-radius:5px 8px 0 0}
-.folder-card strong{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 15px/1.3 "Hiragino Mincho ProN",serif}
-.folder-card small{font-size:11px}
-.folder-card[aria-pressed="true"]{outline:2px solid #684727;outline-offset:-4px}
-.folder-new{background:#553a2033;color:#fff5e4;border:1px dashed currentColor;box-shadow:none;font-size:12px}
-.folder-new:before{display:none}.folder-new b{font-size:22px;font-weight:400}
+.shelf-folders{gap:8px;align-items:center;padding-bottom:8px}
+.shelf-folders:has(.folder-card){border-bottom:4px solid color-mix(in srgb,var(--accent) 48%,var(--line));border-radius:0 0 3px 3px}
+#folderRack{position:relative;display:flex;gap:8px;overflow-x:auto;min-width:0;
+  padding-top:5px;scrollbar-width:thin;scrollbar-color:var(--line) transparent;overscroll-behavior-x:contain}
+#folderRack:empty{display:none}
+.folder-card{position:relative;flex:0 0 clamp(128px,34vw,168px);display:grid;align-content:start;
+  grid-template-columns:minmax(0,1fr) auto;row-gap:7px;min-height:78px;padding:10px 12px 8px;
+  border:1px solid var(--line);border-radius:10px;text-align:left;background:var(--paper2);color:var(--ink)}
+.folder-card::before{content:"";position:absolute;bottom:100%;left:9px;width:30px;height:5px;
+  border:1px solid var(--line);border-bottom:0;border-radius:4px 6px 0 0;background:var(--paper2)}
+.folder-card[aria-pressed="true"]::before{background:var(--accent);border-color:var(--accent)}
+.folder-card .folder-icon{align-self:center;color:var(--accent);width:16px;height:12px}
+.folder-card strong{grid-column:1/-1;grid-row:2;line-height:1.32;overflow:hidden;overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:15px}
+.folder-card small{grid-column:2;grid-row:1;font-size:12px;color:var(--ink);font-variant-numeric:tabular-nums}
+.folder-card[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+.folder-card[aria-pressed="true"] :is(.folder-icon,small){color:inherit}
+.folder-card[aria-pressed="true"] .folder-icon::after{content:"";position:absolute;
+  left:4px;top:1px;width:3px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.folder-card:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+.folder-new{flex:none;align-self:center;display:grid;place-items:center;min-width:48px;min-height:48px;
+  padding:4px 8px;color:var(--accent);border:1px dashed var(--line);border-radius:9px;font-size:12px}
+.folder-new b{font-size:20px;line-height:1;font-weight:400}
+.collection-count{display:inline-block;color:var(--ink);font:400 13px/1.4 sans-serif;white-space:nowrap}
 #collection{max-width:920px;margin:18px auto 0}
+#collection .collection-head{flex-wrap:wrap;row-gap:6px}
+#collection #collectionName{flex:1 1 auto;max-width:100%}
+.folder-actions{display:flex;align-items:center;gap:5px;margin-left:auto}
 .collection-head{display:flex;align-items:center;gap:5px;padding:0 16px}
 .collection-head h2{flex:1;min-width:0;overflow-wrap:anywhere;font:600 19px "Hiragino Mincho ProN",serif}
 .shelf-tool{padding:6px 9px;color:var(--accent);border:1px solid var(--line);background:var(--paper)}
@@ -232,7 +249,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .book-open[aria-pressed=true] .spine::after{content:"✓";font:700 15px/1 sans-serif}
 .book:has(.book-open[aria-pressed=true]){border-color:var(--accent)}
 #dialogBody .danger{color:#aa4434}
-#shelf.choosing-move :is(.shelf-tabs,#collection,#folderRack,#selectionBar,#addBtn){display:none}
+#shelf.choosing-move :is(.shelf-tabs,#collection,.shelf-folders,#selectionBar,#addBtn){display:none}
 #movePanel{max-width:560px;margin:16px auto;padding:0 16px}
 #movePanel .collection-head{padding:0 0 12px;gap:12px}
 #moveChoices{background:var(--paper);border-radius:var(--radius);overflow:hidden}
@@ -256,11 +273,17 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 <!-- 本棚 -->
 <div id="shelf" inert>
   <div class="shelf-head">
-    <h1>書見</h1>
-    <nav class="shelf-tabs" aria-label="本の表示">
-      <button id="allTab">すべて <span id="bookCount"></span></button>
-      <button id="folderTab" aria-pressed="true"><span class="folder-icon" aria-hidden="true"></span>本棚</button>
-    </nav>
+    <div class="shelf-top">
+      <h1>書見</h1>
+      <nav class="shelf-tabs" aria-label="本の表示">
+        <button id="allTab">すべて <span id="bookCount"></span></button>
+        <button id="folderTab" aria-pressed="true"><span class="folder-icon" aria-hidden="true"></span>本棚</button>
+      </nav>
+    </div>
+    <div id="shelfFolders" class="shelf-folders">
+      <nav id="folderRack" aria-label="フォルダ"></nav>
+      <button class="folder-new" id="createFolder" aria-label="フォルダを作成" title="フォルダを作成"><b aria-hidden="true">＋</b>作成</button>
+    </div>
   </div>
   <div id="memWarn" class="hidden">この環境では保存機能が使えないため、追加した本はページを閉じると消えます。Safariで開くと本と設定が保存されます。</div>
   <section id="movePanel" class="hidden" aria-labelledby="moveHeading">
@@ -276,13 +299,13 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
     </form>
     <p id="moveError" role="alert"></p>
   </section>
-  <div id="folderRack" aria-label="フォルダ"></div>
   <section id="collection">
     <div class="collection-head">
-      <button id="leaveFolder" class="shelf-tool hidden" aria-label="本棚に戻る">‹ 本棚</button>
       <h2 id="collectionName">すべての本</h2>
-      <button id="chooseBooks" class="shelf-tool hidden">本を選んで追加</button>
-      <button id="editFolder" class="shelf-tool hidden" aria-label="フォルダの編集">•••</button>
+      <div class="folder-actions">
+        <button id="chooseBooks" class="shelf-tool hidden">本を選んで追加</button>
+        <button id="editFolder" class="shelf-tool hidden" aria-label="フォルダの編集">•••</button>
+      </div>
     </div>
     <div id="folderEmpty" class="hidden">このフォルダにはまだ本がありません。</div>
   <div id="bookList"></div>
@@ -630,29 +653,42 @@ function renderShelf(){
   $("bookCount").textContent = "("+books.length+")";
   $("folderTab").setAttribute("aria-pressed",showFolders);
   $("allTab").setAttribute("aria-pressed",!showFolders);
-  $("folderRack").classList.toggle("hidden",!showFolders || !!folder);
+  $("shelfFolders").classList.toggle("hidden",!showFolders);
   const rack = $("folderRack");
+  const previousScroll = rack.scrollLeft;
+  const focusedId = rack.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   rack.replaceChildren();
   const folderNames = new Map();
   for(const item of folders){
     for(const id of item.bookIds) folderNames.set(id,item.name);
     const card = button("",() => {
       selectedBooks = null;
-      activeFolder = item.id;
+      activeFolder = item.id === activeFolder ? null : item.id;
       renderShelf();
       window.scrollTo(0,0);
-      $("leaveFolder").focus({preventScroll:true});
+      rack.querySelector('[data-id="'+CSS.escape(item.id)+'"]').focus({preventScroll:true});
     },"folder-card");
     const icon = element("span",null,"folder-icon");
     icon.setAttribute("aria-hidden","true");
     card.append(icon,element("strong",item.name),element("small",item.bookIds.filter(id => ids.has(id)).length+"冊"));
+    card.dataset.id = item.id;
+    card.title = item.name;
+    card.setAttribute("aria-controls","collection");
     card.setAttribute("aria-pressed",item.id === activeFolder);
     rack.append(card);
   }
-  const create = button("",() => nameFolder(null),"folder-card folder-new");
-  create.append(element("b","＋"),element("span","フォルダを作成"));
-  rack.append(create);
-  for(const id of ["leaveFolder","chooseBooks","editFolder"]) $(id).classList.toggle("hidden",!folder);
+  rack.scrollLeft = previousScroll;
+  if(rack.dataset.active !== (activeFolder || "")){
+    const active = rack.querySelector('[aria-pressed="true"]');
+    if(active){
+      const left = active.offsetLeft, right = left + active.offsetWidth;
+      if(left < rack.scrollLeft) rack.scrollLeft = left;
+      else if(right > rack.scrollLeft + rack.clientWidth) rack.scrollLeft = right - rack.clientWidth;
+    }
+    rack.dataset.active = activeFolder || "";
+  }
+  if(focusedId) rack.querySelector('[data-id="'+CSS.escape(focusedId)+'"]')?.focus({preventScroll:true});
+  for(const id of ["chooseBooks","editFolder"]) $(id).classList.toggle("hidden",!folder);
   const members = folder && new Set(folder.bookIds);
   $("chooseBooks").disabled = !!members && books.every(book => members.has(book.id));
   const visible = books.filter(book => {
@@ -664,8 +700,9 @@ function renderShelf(){
     for(const id of selectedBooks) if(!available.has(id)) selectedBooks.delete(id);
     if(!visible.length && !collectingBooks) selectedBooks = null;
   }
-  $("collectionName").textContent = folder ? folder.name+"（"+visible.length+"冊）" : "すべての本";
+  $("collectionName").textContent = folder ? folder.name : "すべての本";
   if(collectingBooks) $("collectionName").textContent = "「"+folder.name+"」に入れる本を選択";
+  else if(folder) $("collectionName").append(element("span","（"+visible.length+"冊）","collection-count"));
   $("folderEmpty").textContent = collectingBooks ? "追加できる本はありません。" : "このフォルダにはまだ本がありません。";
   $("empty").classList.toggle("hidden",!!folder || books.length > 0);
   $("folderEmpty").classList.toggle("hidden",!folder || visible.length > 0);
@@ -893,7 +930,7 @@ async function finishMove(destination, newName){
     else $("moveError").textContent = message;
     await refreshShelf();
   }finally{ $("shelf").inert = false; }
-  if(!selectedBooks) (destination ? $("leaveFolder") : $("allTab")).focus({preventScroll:true});
+  if(!selectedBooks) ($("folderRack").querySelector('[aria-pressed="true"]') || $("allTab")).focus({preventScroll:true});
 }
 $("moveSelection").onclick = () => {
   if(collectingBooks) finishMove(activeFolder);
@@ -972,7 +1009,8 @@ function switchView(useFolders){
   renderShelf();
 }
 $("allTab").onclick = () => switchView(false);
-$("folderTab").onclick = $("leaveFolder").onclick = () => switchView(true);
+$("folderTab").onclick = () => switchView(true);
+$("createFolder").onclick = () => nameFolder(null);
 $("addBtn").onclick = () => { importFolder = activeFolder; $("filePick").click(); };
 $("filePick").onchange = async event => {
   const target = importFolder;
