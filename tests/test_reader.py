@@ -388,3 +388,68 @@ class ReaderTest(unittest.TestCase):
         expect(page.locator("#collectionName")).to_have_text("すべての本")
         expect(page.locator(".book-title")).to_have_count(2)
         expect(rack).to_be_visible()
+
+    def test_title_search_updates_live_in_each_folder(self):
+        page = self.page
+        page.locator(".folder-new").tap()
+        page.get_by_role("textbox", name="フォルダ名").fill("短編集")
+        page.locator("#saveDialog").tap()
+        expect(page.locator("#collectionName")).to_contain_text("短編集")
+        with page.expect_file_chooser() as chooser:
+            page.locator("#addBtn").tap()
+        chooser.value.set_files([
+            {"name": name, "mimeType": "text/plain", "buffer": b"text"}
+            for name in ("冬の旅.txt", "冬の海.txt", "Cafe日記.txt")
+        ])
+        rows = page.locator(".book:visible")
+        expect(rows).to_have_count(3)
+        search = page.get_by_role("searchbox", name="本のタイトルで検索")
+        search.fill("冬")
+        expect(rows).to_have_count(2)
+        expect(search).to_be_focused()
+        search.press("End")
+        search.press_sequentially("の海")
+        expect(rows.locator(".book-title")).to_have_text(["冬の海"])
+        search.fill("長編")
+        expect(rows).to_have_count(0)
+        expect(page.get_by_text("一致する本がありません。")).to_be_visible()
+        page.locator("#allTab").tap()
+        expect(rows.locator(".book-title")).to_have_text(["長編"])
+        search.fill("ＣＡＦＥ")
+        expect(rows.locator(".book-title")).to_have_text(["Cafe日記"])
+        page.get_by_role("button", name="検索をクリア").tap()
+        expect(rows).to_have_count(4)
+        expect(search).to_be_focused()
+        search.fill("冬")
+        self.hold_book("冬の旅")
+        page.get_by_role("button", name="すべて選択").tap()
+        expect(page.locator("#deleteSelection")).to_have_text("2冊を削除")
+        search.fill("冬の海")
+        expect(page.locator("#deleteSelection")).to_have_text("1冊を削除")
+        search.fill("存在しない名前")
+        expect(page.locator("#deleteSelection")).to_be_disabled()
+
+    def test_horizontal_reader_does_not_pan_sideways(self):
+        page = self.page
+        # A long run of source indentation can overflow a phone-sized scrollport.
+        text = "# 第一章\n\n" + ("物語の本文。" * 60 + "\n\n") * 40 + " " * 200 + "末尾"
+        with page.expect_file_chooser() as chooser:
+            page.locator("#addBtn").tap()
+        chooser.value.set_files({"name": "横ずれ.md", "mimeType": "text/markdown", "buffer": text.encode()})
+        page.locator(".book-open").filter(has_text="横ずれ").tap()
+        reader = page.locator("#readerScroll")
+        self.swipe(315, 620, -160, -190)
+        page.wait_for_function("document.getElementById('readerScroll').scrollTop > 0")
+        self.assertEqual(reader.evaluate("el => el.scrollLeft"), 0)
+        paragraph = page.locator("#readerContent p").first
+        self.assertGreater(paragraph.bounding_box()["x"], 0)
+        self.swipe(16, 400, 120)
+        expect(page.locator("#contentsPanel")).to_be_visible()
+        page.locator("#closeContents").tap()
+        page.locator("#setBtn").tap()
+        page.get_by_role("button", name="縦書き", exact=True).tap()
+        page.locator("#sheetBack").tap(position={"x": 5, "y": 5})
+        page.locator("#progSlider").fill("0")
+        self.swipe(100, 450, 170, -50)
+        page.wait_for_function("Math.abs(document.getElementById('readerScroll').scrollLeft) > 0")
+        self.assertEqual(reader.evaluate("el => el.scrollTop"), 0)
