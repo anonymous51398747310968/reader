@@ -259,3 +259,35 @@ class ReaderTest(unittest.TestCase):
         page.get_by_role("button", name="2冊を削除").tap()
         expect(page.locator("#empty")).to_be_visible()
         expect(page.locator("#bookCount")).to_have_text("(0)")
+
+    def test_paragraph_indent_preserves_leading_spaces(self):
+        page = self.page
+        text = "地の文\n\n　全角\n\n  **半角**\n\n>　引用\n\n> 引用"
+        with page.expect_file_chooser() as chooser:
+            page.locator("#addBtn").tap()
+        chooser.value.set_files(
+            {"name": "字下げ.md", "mimeType": "text/markdown", "buffer": text.encode()}
+        )
+        page.locator(".book-open").filter(has_text="字下げ").tap()
+        paragraphs = page.locator("#readerContent p")
+        expect(paragraphs).to_have_count(5)
+        for direction in ("横書き", "縦書き"):
+            page.locator("#setBtn").tap()
+            page.get_by_role("button", name=direction, exact=True).tap()
+            for setting in ("一字下げ", "なし"):
+                page.locator("#indentSeg").get_by_role("button", name=setting).tap()
+                auto = paragraphs.first.evaluate("p => getComputedStyle(p).fontSize") if setting == "一字下げ" else "0px"
+                actual = paragraphs.evaluate_all("ps => ps.map(p => getComputedStyle(p).textIndent)")
+                self.assertEqual(actual, [auto, "0px", "0px", "0px", auto])
+                for index, spaces in [(1, "　"), (2, "  "), (3, "　")]:
+                    paragraph = paragraphs.nth(index)
+                    self.assertTrue(paragraph.text_content().startswith(spaces))
+                    advance = paragraph.evaluate("""(p, n) => {
+                        const text = document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode();
+                        const range = document.createRange();
+                        range.setStart(text, 0); range.setEnd(text, n);
+                        const rect = range.getBoundingClientRect();
+                        return getComputedStyle(p).writingMode === "vertical-rl" ? rect.height : rect.width;
+                    }""", len(spaces))
+                    self.assertGreater(advance, 0)
+            page.locator("#sheetBack").tap(position={"x": 5, "y": 5})

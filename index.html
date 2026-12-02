@@ -84,7 +84,8 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 #reader.vertical #readerContent h3{border-bottom:none;padding-bottom:0}
 #readerContent p{margin:0}
 #readerContent p+p{margin-block-start:calc(var(--pgap,0) * 1em)}
-#readerContent.indent p{text-indent:1em}
+#readerContent.indent p:not(.source-indented){text-indent:1em}
+#readerContent .leading-space{white-space:pre}
 #readerContent :is(h1,h2,h3,h4,h5,h6){
   scroll-margin-block-start:calc(66px + var(--sat));
   font-weight:700;line-height:1.6;margin:2.2em 0 1.1em;
@@ -476,10 +477,17 @@ function inline(s){
   s = s.replace(/`(.+?)`/g, "<code>$1</code>");
   return s;
 }
+function renderParagraph(lines){
+  const tag = /^\s/.test(lines[0]) ? '<p class="source-indented">' : "<p>";
+  const body = lines.map(line => inline(line).replace(/^\s+/, spaces =>
+    '<span class="leading-space">'+spaces+'</span>'
+  )).join("<br>");
+  return tag+body+"</p>";
+}
 function renderMD(src){
   const lines = src.replace(/\r\n?/g,"\n").split("\n");
   const out = []; let para = [], list = null;
-  const flushP = ()=>{ if(para.length){ out.push("<p>"+para.map(inline).join("<br>")+"</p>"); para=[]; } };
+  const flushP = ()=>{ if(para.length){ out.push(renderParagraph(para)); para=[]; } };
   const flushL = ()=>{ if(list){ out.push("<"+list.tag+">"+list.items.map(i=>"<li>"+inline(i)+"</li>").join("")+"</"+list.tag+">"); list=null; } };
   for(const raw of lines){
     const line = raw.replace(/\s+$/,"");
@@ -488,8 +496,8 @@ function renderMD(src){
     if(m = line.match(/^ {0,3}(#{1,6})\s+(.*)/)){ flushP(); flushL();
       out.push("<h"+m[1].length+">"+inline(m[2].replace(/\s+#+$/,""))+"</h"+m[1].length+">"); continue; }
     if(/^(\*{3,}|-{3,}|_{3,})$/.test(line.trim())){ flushP(); flushL(); out.push("<hr>"); continue; }
-    if(m = line.match(/^>\s?(.*)/)){ flushP(); flushL();
-      out.push("<blockquote><p>"+inline(m[1])+"</p></blockquote>"); continue; }
+    if(m = line.match(/^>[ \t]?(.*)/)){ flushP(); flushL();
+      out.push("<blockquote>"+renderParagraph([m[1]])+"</blockquote>"); continue; }
     if(m = line.match(/^[-*+]\s+(.*)/)){ flushP();
       if(!list||list.tag!=="ul"){ flushL(); list={tag:"ul",items:[]}; } list.items.push(m[1]); continue; }
     if(m = line.match(/^\d+\.\s+(.*)/)){ flushP();
