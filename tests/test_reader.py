@@ -198,6 +198,19 @@ class ReaderTest(unittest.TestCase):
                 self.assertEqual(reader.evaluate("r => [r.scrollLeft, r.scrollTop]"), position)
                 page.locator("#closeContents").tap()
 
+    def hold_book(self, title):
+        row = self.page.locator(".book-open").filter(has_text=title)
+        box = row.bounding_box()
+        point = {"x": box["x"] + 45, "y": box["y"] + box["height"] / 2}
+        session = self.context.new_cdp_session(self.page)
+        try:
+            session.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+            expect(row).to_have_attribute("aria-pressed", "true", timeout=2000)
+        finally:
+            session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            session.detach()
+        expect(row).to_have_attribute("aria-pressed", "true")
+
     def test_bulk_delete_respects_selection_and_folder(self):
         page = self.page
         page.locator(".folder-new").tap()
@@ -211,19 +224,16 @@ class ReaderTest(unittest.TestCase):
             for i in range(3)
         ])
         expect(page.locator(".book")).to_have_count(3)
-        select = page.get_by_role("button", name="複数選択")
-        select.tap()
-        dialog = page.get_by_role("dialog")
-        expect(dialog.get_by_role("checkbox", name="長編", exact=True)).to_have_count(0)
-        expect(page.locator("#saveDialog")).to_be_disabled()
-        dialog.get_by_label("すべて選択").check()
-        expect(page.locator("#saveDialog")).to_have_text("3冊を削除")
-        page.locator("#cancelDialog").tap()
-        expect(page.locator(".book")).to_have_count(3)
-        select.tap()
-        dialog.get_by_label("短編0", exact=True).check()
-        dialog.get_by_label("短編2", exact=True).check()
-        dialog.get_by_role("button", name="2冊を削除").tap()
+        expect(page.get_by_role("button", name="複数選択")).to_have_count(0)
+        self.hold_book("短編0")
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        page.get_by_role("button", name="すべて選択").tap()
+        expect(page.get_by_role("button", name="3冊を削除")).to_be_visible()
+        page.get_by_role("button", name="キャンセル").tap()
+        expect(page.locator(".book-open[aria-pressed]")).to_have_count(0)
+        self.hold_book("短編0")
+        page.locator(".book-open").filter(has_text="短編2").tap()
+        page.get_by_role("button", name="2冊を削除").tap()
         expect(page.locator(".book-title")).to_have_text(["短編1"])
         expect(page.locator(".folder-card small")).to_have_text("1冊")
         page.locator("#allTab").tap()
@@ -242,8 +252,10 @@ class ReaderTest(unittest.TestCase):
             {"name": name, "mimeType": "text/plain", "buffer": b"text"}
             for name in ("一.txt", "二.txt")
         ])
+        page.get_by_role("button", name="一の操作").tap()
         page.get_by_role("button", name="複数選択").tap()
-        page.get_by_label("すべて選択").check()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        page.get_by_role("button", name="すべて選択").tap()
         page.get_by_role("button", name="2冊を削除").tap()
         expect(page.locator("#empty")).to_be_visible()
         expect(page.locator("#bookCount")).to_have_text("(0)")

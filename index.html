@@ -217,7 +217,19 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .dialog-actions button,#dialogBody button{min-height:42px;padding:8px 12px;border-radius:8px;background:var(--paper2)}
 .dialog-actions .primary{color:var(--paper);background:var(--accent)}
 .dialog-actions button:disabled{opacity:.5;cursor:default}
-.select-all-books{display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid var(--line)}
+#selectionBar{position:fixed;z-index:6;bottom:0;left:0;right:0;background:var(--paper);
+  border-top:1px solid var(--line);padding:5px 12px calc(5px + var(--sab));}
+.selection-actions{max-width:920px;margin:auto;display:flex;align-items:center;gap:8px}
+.selection-actions button{min-height:44px;padding:0 8px;font-weight:600;color:var(--accent)}
+#deleteSelection{margin-left:auto;color:#fff;background:#a9312b;border-radius:9px;min-height:40px;padding:0 14px}
+#deleteSelection:disabled{opacity:.4}
+.selecting :is(#addBtn,.book-menu,.book-del,#chooseBooks,#editFolder){display:none}
+.book-open{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.book-open[aria-pressed] .spine{align-self:center;min-height:0;width:22px;height:22px;background:transparent;
+  border:1.5px solid var(--muted);border-radius:50%;display:grid;place-items:center}
+.book-open[aria-pressed=true] .spine{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+.book-open[aria-pressed=true] .spine::after{content:"✓";font:700 15px/1 sans-serif}
+.book:has(.book-open[aria-pressed=true]){border-color:var(--accent)}
 #dialogBody .danger{color:#aa4434}
 #folderEmpty{padding:22px 16px;color:var(--muted);font-size:14px;text-align:center}
 </style>
@@ -239,7 +251,6 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
     <div class="collection-head">
       <button id="leaveFolder" class="shelf-tool hidden" aria-label="フォルダを閉じる">‹</button>
       <h2 id="collectionName">すべての本</h2>
-      <button id="selectBooks" class="shelf-tool hidden" aria-haspopup="dialog">複数選択</button>
       <button id="chooseBooks" class="shelf-tool hidden">本をまとめる</button>
       <button id="editFolder" class="shelf-tool hidden" aria-label="フォルダの編集">•••</button>
     </div>
@@ -252,6 +263,13 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
     Dropboxのファイルは「ブラウズ」→「Dropbox」から選べます。
   </div>
   </section>
+  <div id="selectionBar" role="group" aria-label="本の選択" class="hidden">
+    <div class="selection-actions">
+      <button id="cancelSelection">キャンセル</button>
+      <button id="selectAllBooks">すべて選択</button>
+      <button id="deleteSelection">0冊を削除</button>
+    </div>
+  </div>
   <button id="addBtn">＋ 本を追加</button>
   <input type="file" id="filePick" accept=".md,.txt,.markdown,text/plain,text/markdown" multiple class="hidden">
 </div>
@@ -553,9 +571,10 @@ async function refreshShelf(){
   }) : folders]);
   books = savedBooks;
   folders = savedFolders.sort((a,b) => a.created-b.created || a.id.localeCompare(b.id));
-  if(!folderById(activeFolder)) activeFolder = null;
+  if(activeFolder && !folderById(activeFolder)){ activeFolder = null; selectedBooks = null; }
   renderShelf();
 }
+let selectedBooks = null;
 function renderShelf(){
   const folder = folderById(activeFolder);
   const ids = new Set(books.map(book => book.id));
@@ -566,7 +585,7 @@ function renderShelf(){
   const rack = $("folderRack");
   rack.replaceChildren();
   for(const item of folders){
-    const card = button("",() => { activeFolder = item.id; renderShelf(); },"folder-card");
+    const card = button("",() => { selectedBooks = null; activeFolder = item.id; renderShelf(); },"folder-card");
     const icon = element("span",null,"folder-icon");
     icon.setAttribute("aria-hidden","true");
     card.append(icon,element("strong",item.name),element("small",item.bookIds.filter(id => ids.has(id)).length+"冊"));
@@ -579,8 +598,11 @@ function renderShelf(){
   for(const id of ["leaveFolder","chooseBooks","editFolder"]) $(id).classList.toggle("hidden",!folder);
   const members = folder && new Set(folder.bookIds);
   const visible = books.filter(book => !members || members.has(book.id)).sort((a,b) => (b.opened||0)-(a.opened||0));
-  $("selectBooks").classList.toggle("hidden",visible.length === 0);
-  $("selectBooks").onclick = () => selectBooksToDelete(visible,!folder);
+  if(selectedBooks){
+    const available = new Set(visible.map(book => book.id));
+    for(const id of selectedBooks) if(!available.has(id)) selectedBooks.delete(id);
+    if(!visible.length) selectedBooks = null;
+  }
   $("collectionName").textContent = folder ? folder.name+"（"+visible.length+"冊）" : "すべての本";
   $("empty").classList.toggle("hidden",!!folder || books.length > 0);
   $("folderEmpty").classList.toggle("hidden",!folder || visible.length > 0);
@@ -589,10 +611,18 @@ function renderShelf(){
   for(const book of visible){
     const row = element("div",null,"book");
     const front = element("div",null,"book-front");
-    const open = button("",() => {
+    const open = button("",event => {
+      if(heldButton === open && event.detail){ heldButton = null; return; }
+      if(selectedBooks){
+        if(selectedBooks.has(book.id)) selectedBooks.delete(book.id);
+        else selectedBooks.add(book.id);
+        syncSelection();
+        return;
+      }
       if(row.scrollLeft > 1) row.scrollLeft = 0;
       else openBook(book);
     },"book-open");
+    open.dataset.id = book.id;
     const pct = Math.round((book.progress||0)*100);
     const info = element("div",null,"book-info");
     const meta = element("div",null,"book-meta");
@@ -602,7 +632,9 @@ function renderShelf(){
     track.append(fill);
     meta.append(element("span",pct+"%"),track,element("span",Math.round(book.text.length/1000)+"千字"));
     info.append(element("div",book.title,"book-title"),meta);
-    open.append(element("div",null,"spine"),info);
+    const spine = element("div",null,"spine");
+    spine.setAttribute("aria-hidden","true");
+    open.append(spine,info);
     const menu = button("•••",() => bookMenu(book),"book-menu");
     menu.setAttribute("aria-label",book.title+"の操作");
     const remove = button("削除",() => {
@@ -619,6 +651,7 @@ function renderShelf(){
     row.append(front,remove);
     list.append(row);
   }
+  syncSelection();
 }
 
 document.addEventListener("pointerdown", event => {
@@ -665,6 +698,7 @@ function nameFolder(folder){
         item.name = name;
       }else rows.push({id,name,created:Date.now(),bookIds:[]});
     });
+    selectedBooks = null;
     activeFolder = id;
   });
   input.focus();
@@ -680,13 +714,13 @@ $("editFolder").onclick = () => {
   },"danger");
   dialog(folder.name,[rename,remove]);
 };
-function bookChecklist(candidates, showFolder){
+function bookChecklist(candidates){
   const list = element("div",null,"checklist");
   for(const book of candidates){
     const label = element("label");
     const input = element("input");
     input.type = "checkbox"; input.value = book.id;
-    const owner = showFolder && ownerOf(book.id);
+    const owner = ownerOf(book.id);
     label.append(input,element("span",book.title+(owner ? "（"+owner.name+"）" : "")));
     list.append(label);
   }
@@ -695,7 +729,7 @@ function bookChecklist(candidates, showFolder){
 $("chooseBooks").onclick = () => {
   const folder = folderById(activeFolder);
   const available = books.filter(book => !folder.bookIds.includes(book.id));
-  const list = bookChecklist(available,true);
+  const list = bookChecklist(available);
   if(!available.length) list.append(element("p","追加できる本はありません。"));
   dialog("「"+folder.name+"」に本をまとめる",[list],"選んだ本を移動",available.length ? () => {
     const ids = Array.from(list.querySelectorAll(":checked"), input => input.value);
@@ -706,31 +740,69 @@ function deleteBooks(ids){
   const removeIds = new Set(ids);
   return changeShelf(rows => moveBooks(rows,removeIds,null),{removeIds});
 }
-function selectBooksToDelete(candidates, showFolder){
-  const list = bookChecklist(candidates,showFolder);
-  const inputs = Array.from(list.querySelectorAll("input"));
-  const all = element("input");
-  all.type = "checkbox";
-  const label = element("label",null,"select-all-books");
-  label.append(all,element("span","すべて選択"));
-  const message = element("p","選んだ本の本文と読書位置を、この端末の本棚から削除します。");
-  dialog("削除する本を選択",[message,label,list],"削除",() =>
-    deleteBooks(inputs.filter(input => input.checked).map(input => input.value))
-  );
-  function updateCount(){
-    const count = inputs.filter(input => input.checked).length;
-    all.checked = count === inputs.length;
-    all.indeterminate = count > 0 && count < inputs.length;
-    $("saveDialog").textContent = count+"冊を削除";
-    $("saveDialog").disabled = count === 0;
+function syncSelection(){
+  const selecting = selectedBooks !== null;
+  $("shelf").classList.toggle("selecting",selecting);
+  $("selectionBar").classList.toggle("hidden",!selecting);
+  const buttons = $("bookList").querySelectorAll(".book-open");
+  for(const btn of buttons){
+    if(selecting) btn.setAttribute("aria-pressed",selectedBooks.has(btn.dataset.id));
+    else btn.removeAttribute("aria-pressed");
   }
-  all.onchange = () => {
-    for(const input of inputs) input.checked = all.checked;
-    updateCount();
-  };
-  list.onchange = updateCount;
-  updateCount();
+  if(!selecting) return;
+  $("selectAllBooks").textContent = selectedBooks.size === buttons.length ? "全解除" : "すべて選択";
+  $("deleteSelection").textContent = selectedBooks.size+"冊を削除";
+  $("deleteSelection").disabled = selectedBooks.size === 0;
 }
+function startSelection(id){
+  selectedBooks = new Set([id]);
+  syncSelection();
+}
+$("cancelSelection").onclick = () => { selectedBooks = null; syncSelection(); };
+$("selectAllBooks").onclick = () => {
+  const buttons = $("bookList").querySelectorAll(".book-open");
+  if(selectedBooks.size === buttons.length) selectedBooks.clear();
+  else for(const btn of buttons) selectedBooks.add(btn.dataset.id);
+  syncSelection();
+};
+$("deleteSelection").onclick = async () => {
+  if(!selectedBooks?.size || $("shelf").inert) return;
+  $("shelf").inert = true;
+  try{
+    await deleteBooks(selectedBooks);
+    selectedBooks = null;
+    await refreshShelf();
+  }catch(err){ alert(err.message || "本を削除できませんでした。"); }
+  finally{ $("shelf").inert = false; }
+};
+
+// Cancel a pending hold as soon as the gesture becomes a swipe or a scroll.
+let hold = null, heldButton = null;
+function cancelBookHold(){
+  if(hold) clearTimeout(hold.timer);
+  hold = null;
+}
+$("bookList").addEventListener("pointerdown",event => {
+  cancelBookHold();
+  heldButton = null;
+  const btn = event.target.closest(".book-open");
+  if(selectedBooks || !btn || !event.isPrimary || event.button !== 0) return;
+  hold = {id:event.pointerId,x:event.clientX,y:event.clientY,timer:setTimeout(() => {
+    if(btn.isConnected){
+      heldButton = btn;
+      startSelection(btn.dataset.id);
+    }
+    hold = null;
+  },450)};
+});
+window.addEventListener("pointermove",event => {
+  if(hold && event.pointerId === hold.id && Math.hypot(event.clientX-hold.x,event.clientY-hold.y) > 8)
+    cancelBookHold();
+},{passive:true});
+for(const type of ["pointerup","pointercancel","blur"]) window.addEventListener(type,cancelBookHold);
+$("bookList").addEventListener("contextmenu",event => {
+  if(event.target.closest(".book-open") && (hold || heldButton)) event.preventDefault();
+});
 function confirmBookDeletion(book){
   dialog("「"+book.title+"」を削除",[element("p","本文と読書位置がこの端末の本棚から削除されます。")],"削除",
     () => deleteBooks([book.id]));
@@ -744,9 +816,14 @@ function bookMenu(book){
   const label = element("label","移動先のフォルダ");
   label.htmlFor = select.id;
   const remove = button("本を削除",() => confirmBookDeletion(book),"danger");
-  dialog(book.title,[label,select,remove],"保存",() => changeShelf(rows => moveBooks(rows,[book.id],select.value)));
+  const choose = button("複数選択",() => {
+    $("shelfDialog").close();
+    startSelection(book.id);
+  });
+  dialog(book.title,[label,select,choose,remove],"保存",() => changeShelf(rows => moveBooks(rows,[book.id],select.value)));
 }
 function switchView(useFolders){
+  selectedBooks = null;
   showFolders = useFolders;
   activeFolder = null;
   renderShelf();
