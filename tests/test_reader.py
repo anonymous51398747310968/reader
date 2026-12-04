@@ -453,3 +453,51 @@ class ReaderTest(unittest.TestCase):
         self.swipe(100, 450, 170, -50)
         page.wait_for_function("Math.abs(document.getElementById('readerScroll').scrollLeft) > 0")
         self.assertEqual(reader.evaluate("el => el.scrollTop"), 0)
+
+    def test_back_to_shelf_during_pending_save(self):
+        page = self.page
+        page.locator(".book-open").tap()
+        page.locator("#progSlider").fill("420")
+        # Keep an actual IndexedDB writer active until the shelf is usable again.
+        page.evaluate("""() => {
+            const tx = db.transaction("books", "readwrite");
+            const books = tx.objectStore("books");
+            let locked = true;
+            window.releaseWriter = () => { locked = false; };
+            function hold() {
+                if (locked) books.count().onsuccess = hold;
+            }
+            hold();
+        }""")
+        try:
+            page.locator("#backBtn").tap()
+            expect(page.locator("#shelf")).to_be_visible(timeout=1500)
+            page.locator(".book-open").tap()
+            expect(page.locator("#progPct")).to_have_text("42%")
+        finally:
+            page.evaluate("releaseWriter()")
+        expect(page.locator("#reader")).to_be_visible()
+        page.locator("#backBtn").tap()
+        page.reload()
+        page.locator(".book-open").tap()
+        expect(page.locator("#progPct")).to_have_text("42%")
+
+    def test_back_to_shelf_when_progress_save_fails(self):
+        page = self.page
+        page.locator(".book-open").tap()
+        # Fail writes while leaving the previously loaded shelf readable.
+        page.evaluate("""() => {
+            const transaction = db.transaction.bind(db);
+            db.transaction = (stores, mode) => {
+                if (mode === "readwrite") throw new DOMException("write failed", "QuotaExceededError");
+                return transaction(stores, mode);
+            };
+        }""")
+        page.locator("#progSlider").fill("620")
+        page.locator("#backBtn").tap()
+        expect(page.locator("#shelf")).to_be_visible(timeout=1500)
+        expect(page.locator(".book-title")).to_have_text("長編")
+        expect(page.locator("#shelfNotice")).to_contain_text("読書位置を保存できませんでした")
+        page.reload()
+        page.locator(".book-open").tap()
+        expect(page.locator("#progPct")).to_have_text("62%")

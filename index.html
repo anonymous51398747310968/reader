@@ -59,7 +59,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
   box-shadow:0 6px 18px rgba(0,0,0,.18);z-index:5;
 }
 #addBtn:active{transform:translateX(-50%) scale(.96)}
-#memWarn{margin:0 16px;padding:10px 14px;border-radius:10px;background:#fff6e0;color:#7a5b00;font-size:12px;line-height:1.7}
+#memWarn,#shelfNotice{margin:0 16px;padding:10px 14px;border-radius:10px;background:#fff6e0;color:#7a5b00;font-size:12px;line-height:1.7}
 
 /* ===== リーダー ===== */
 #reader{position:fixed;inset:0;background:var(--paper);z-index:20;display:flex;flex-direction:column}
@@ -291,6 +291,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
     </div>
   </div>
   <div id="memWarn" class="hidden">この環境では保存機能が使えないため、追加した本はページを閉じると消えます。Safariで開くと本と設定が保存されます。</div>
+  <div id="shelfNotice" role="status" class="hidden"></div>
   <section id="movePanel" class="hidden" aria-labelledby="moveHeading">
     <div class="collection-head">
       <button id="backFromMove" class="shelf-tool" aria-label="戻る">‹ 戻る</button>
@@ -471,10 +472,10 @@ function openDB(){
     }catch(e){ res(null); }
   });
 }
-const dbAll = () => new Promise(res=>{
+const dbAll = () => new Promise((res,reject)=>{
   if(!db) return res(memBooks.slice());
   const tx = db.transaction("books").objectStore("books").getAll();
-  tx.onsuccess = ()=>res(tx.result||[]); tx.onerror = ()=>res([]);
+  tx.onsuccess = ()=>res(tx.result||[]); tx.onerror = ()=>reject(tx.error);
 });
 const saveBookIfPresent = book => new Promise((res,reject)=>{
   if(!db){
@@ -647,15 +648,26 @@ function moveBooks(rows, ids, destination){
   if(target) target.bookIds.push(...moving);
 }
 async function refreshShelf(){
-  const [savedBooks,savedFolders] = await Promise.all([dbAll(), db ? new Promise((resolve,reject) => {
+  const snapshot = await Promise.all([dbAll(), db ? new Promise((resolve,reject) => {
     const req = db.transaction("folders").objectStore("folders").getAll();
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
-  }) : folders]);
+  }) : folders]).catch(() => null);
+  if(!snapshot){
+    shelfNotice("本棚の最新の状態を読み込めませんでした。");
+    return false;
+  }
+  if(currentBook) return false;
+  const [savedBooks,savedFolders] = snapshot;
+  for(const book of savedBooks){
+    const pending = pendingPositions.get(book.id);
+    if(pending && pending.opened >= (book.opened || 0)) Object.assign(book,pending);
+  }
   books = savedBooks;
   folders = savedFolders.sort((a,b) => a.created-b.created || a.id.localeCompare(b.id));
   if(activeFolder && !folderById(activeFolder)){ activeFolder = null; selectedBooks = null; }
   renderShelf();
+  return true;
 }
 let selectedBooks = null, collectingBooks = false;
 function renderShelf(){
@@ -1096,6 +1108,37 @@ function isRTLNegative(){
   return _rtlNeg;
 }
 
+// Keep unfinished bookmarks through a reload of this tab. Only book IDs and positions are stored.
+const bookmarkKey = "shoken.pendingPositions";
+let pendingPositions = new Map();
+try{ pendingPositions = new Map(JSON.parse(sessionStorage.getItem(bookmarkKey) || "[]")); }catch{}
+function checkpointPositions(){
+  try{
+    if(pendingPositions.size) sessionStorage.setItem(bookmarkKey,JSON.stringify([...pendingPositions]));
+    else sessionStorage.removeItem(bookmarkKey);
+  }catch{}
+}
+function shelfNotice(message){
+  $("shelfNotice").textContent = message;
+  $("shelfNotice").classList.remove("hidden");
+}
+async function persistPosition(book){
+  if(!db) return saveBookIfPresent(book);
+  const position = {opened:book.opened,progress:book.progress};
+  pendingPositions.set(book.id,position);
+  checkpointPositions();
+  try{
+    await saveBookIfPresent({...book});
+    if(pendingPositions.get(book.id) === position){
+      pendingPositions.delete(book.id);
+      checkpointPositions();
+      if(!pendingPositions.size) $("shelfNotice").classList.add("hidden");
+    }
+  }catch{
+    if(pendingPositions.get(book.id) === position)
+      shelfNotice("「"+book.title+"」の読書位置を保存できませんでした。");
+  }
+}
 function openBook(b){
   currentBook = b;
   b.opened = Date.now();
@@ -1107,21 +1150,23 @@ function openBook(b){
   _rtlNeg = null;
   applySettings();
   setRatio(b.progress||0); updateProgUI();
-  saveBookIfPresent(b);
+  persistPosition(b);
 }
 async function closeBook(){
+  if(!currentBook) return;
   clearTimeout(saveTimer);
-  try{ await saveProgress(); }
-  catch(err){ alert("読書位置を保存できませんでした。"); return; }
+  const saved = saveProgress();
+  currentBook = null;
   $("reader").classList.add("hidden");
   $("shelf").classList.remove("hidden");
-  currentBook = null;
-  refreshShelf();
+  renderShelf();
+  await saved;
+  if(!currentBook) await refreshShelf();
 }
 function saveProgress(){
   if(!currentBook) return;
   currentBook.progress = getRatio();
-  return saveBookIfPresent(currentBook);
+  return persistPosition(currentBook);
 }
 function updateProgUI(){
   const r = getRatio();
@@ -1295,7 +1340,17 @@ document.addEventListener("visibilitychange", ()=>{ if(document.hidden) saveProg
   db = await openDB();
   if(!db) $("memWarn").classList.remove("hidden");
   applySettings();
-  await refreshShelf();
+  const loaded = await refreshShelf();
+  if(loaded && db && pendingPositions.size){
+    // Retry after a reload, skipping removed books and newer bookmarks from another tab.
+    const byId = new Map(books.map(book => [book.id,book]));
+    for(const [id,position] of pendingPositions){
+      const book = byId.get(id);
+      if(book && book.opened === position.opened) persistPosition(book);
+      else pendingPositions.delete(id);
+    }
+    checkpointPositions();
+  }
   $("shelf").inert = false;
   window.addEventListener("focus", () => { if(!currentBook) refreshShelf(); });
 })();
